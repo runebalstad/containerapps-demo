@@ -30,6 +30,7 @@ var logAnalyticsName = '${appName}-logs'
 // Rolledefinisjoner slås opp ved navn av workflowet (az role definition list)
 // og sendes inn som parametere - robust på tvers av abonnementer.
 @description('Full ressurs-ID for rolledefinisjonen "Key Vault Secrets User" (lese secrets)')
+#disable-next-line secure-secrets-in-params
 param keyVaultSecretsUserRoleId string
 
 @description('Full ressurs-ID for rolledefinisjonen "AcrPull" (hente bilder fra registry)')
