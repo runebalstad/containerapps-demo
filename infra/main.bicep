@@ -136,6 +136,14 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 8000
       }
+      // Med user-assigned identity må appen eksplisitt få vite hvilken
+      // identitet den skal autentisere mot ACR med (trekker med AcrPull-rollen)
+      registries: [
+        {
+          server: acr.properties.loginServer
+          identity: appIdentity.id
+        }
+      ]
       // Hemmelighet hentes fra Key Vault med appens managed identity ved revisjonsstart
       secrets: [
         {
