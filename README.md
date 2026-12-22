@@ -4,6 +4,8 @@ Enkel **FastAPI**-tjeneste, pakket i **Docker**, rullet ut automatisk til **Azur
 
 **Ingen secrets lagres verken i GitHub eller i containeren.** Alt autentiseres med kortlivede tokens og managed identity.
 
+**Live-demo:** <https://myapi-app.orangerock-c1fc1de7.norwayeast.azurecontainerapps.io> — `/`, `/healthz` og `/secret` svarer direkte mot Azure.
+
 ![Deploy](https://github.com/runebalstad/containerapps-demo/actions/workflows/deploy.yml/badge.svg)
 
 ## Arkitektur
@@ -45,6 +47,25 @@ Konkret:
 - **CI/CD (GitHub → Azure):** workflowet oppretter ingen lagrede credentials. `azure/login@v2` bytter et signert JWT fra GitHub mot Entra ID via OIDC-føderasjon (`repo:runebalstad/containerapps-demo:ref:refs/heads/main`). En angriper med lekket Actions-logg får maksimalt et token som allerede er utløpt.
 - **Kjøretid (Container App → Key Vault/ACR):** appens user-assigned managed identity har kun **Key Vault Secrets User** (les) og **AcrPull** (trekk bilde). Koden bruker `DefaultAzureCredential`, som fungerer uendret lokalt (via `az login`) og i Azure — ingen nøkler i koden, i konfig eller i image.
 - **Resultat:** mindre angrepsflate, null nøkkelrotasjon, full sporbarhet i Entra ID sign-in logs.
+
+## Hvorfor Container Apps – og ikke App Service eller AKS?
+
+Appen er en containerisert API med sparsom trafikk. Valget står mellom tre managed-alternativer, og forskjellen kjenner man både i regningen og i driftsbyrden:
+
+| | App Service | AKS | **Container Apps** ✅ |
+|---|---|---|---|
+| **Skalering** | Autoscale, men aldri ned til null | KEDA/Cluster Autoscaler — men nodene faktureres 24/7 uansett trafikk | **Scale-to-zero med KEDA — 0 replikaer = 0 krone** |
+| **Fakturering** | Per instans, alltid på | Per node-pool, alltid på | **Per sekund CPU/minne, forbruksbasert** |
+| **Driftsansvar** | Lavt, men container-støtten er andreklasses | Høyest: noder, oppgraderinger, nettverk, RBAC | **Lavt: managed plattform, ingen noder å drifte** |
+| **Kubernetes-APIer** | Nei | Ja, full kontroll | De viktigste delene (KEDA-skalering, ingress, sidecars/Dapr) uten klusterdrift |
+| **Observability** | App Insights-kobling | Sett opp selv | **Container-logger flyter automatisk til Log Analytics** (se «Overvåking») |
+| **Passer for** | Tradisjonelle webapper/kode-first (.NET, Node, PHP) | Store mikrofontsett med full kontroll | **Container-API-er, demoer, portefølje-prosjekter** |
+
+Konkret for denne appen:
+
+- **AKS er overkill.** Én FastAPI-prosess trenger ikke et Kubernetes-kluster. Node-poolen ville fakturert døgnet rundt selv med 0 requests — det motsatte av demoens «0 krone når ingen kaller»-mål, og driftsbyrden (oppgraderinger, nettverk, RBAC) gir ingen verdi her.
+- **App Service kan ikke skalere til null.** Laveste instans faktureres kontinuerlig, og containere der er en avlegger: ingen sidecars/Dapr, grovere skalerings- og konfigurasjonsmodell, og mindre direkte tilgang til plattformens Kubernetes-inspirerte primitiver.
+- **Container Apps treffer hull i midten.** Samme container-image og K8s-inspirerte plattform som AKS, men med forbrukstowning og null klusterdrift. Prisen er kaldstart på noen sekunder ved første request etter inaktivitet — en akseptabel avveining for en demo med sporadisk trafikk.
 
 ## Kjøre lokalt
 
