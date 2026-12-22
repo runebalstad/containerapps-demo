@@ -1,0 +1,107 @@
+name: Deploy til Azure Container Apps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# OIDC-innlogging mot Azure krever id-token; ingen secrets lagres i GitHub
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+  LOCATION: ${{ vars.LOCATION }}
+  APP_NAME: ${{ vars.APP_NAME }}
+  CREATE_DEMO_SECRET: ${{ vars.CREATE_DEMO_SECRET || 'true' }}
+
+jobs:
+  deploy:
+    name: Bygg og deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sjekk ut koden
+        uses: actions/checkout@v4
+
+      - name: Valider repo-variabler
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+        run: |
+          missing=0
+          for v in AZURE_SUBSCRIPTION_ID AZURE_TENANT_ID AZURE_CLIENT_ID RESOURCE_GROUP LOCATION APP_NAME; do
+            if [ -z "${!v:-}" ]; then
+              echo "::error title=Mangler variabel::Repo-variabelen '$v' er ikke satt (Settings -> Secrets and variables -> Actions -> Variables)."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Logg inn i Azure med OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: false
+
+      - name: Deploy container registry (Bicep)
+        run: |
+          az deployment group create \
+            --name acr \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/acr.bicep \
+            --parameters name="$APP_NAME" location="$LOCATION"
+
+      - name: Les ACR-navn og login-server
+        id: acr
+        run: |
+          out=$(az deployment group show \
+            --resource-group "$RESOURCE_GROUP" \
+            --name acr \
+            --query 'properties.outputs' \
+            -o json)
+          echo "name=$(echo "$out" | jq -r .acrName.value)" >> "$GITHUB_OUTPUT"
+          echo "server=$(echo "$out" | jq -r .loginServer.value)" >> "$GITHUB_OUTPUT"
+
+      - name: Logg inn mot ACR
+        run: az acr login --name "${{ steps.acr.outputs.name }}"
+
+      - name: Sett opp Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Bygg og push containerbilde
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.acr.outputs.server }}/${{ env.APP_NAME }}:${{ github.sha }}
+
+      - name: Deploy infrastruktur og app (Bicep)
+        run: |
+          az deployment group create \
+            --name containerapp \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters \
+              appName="$APP_NAME" \
+              image="${{ steps.acr.outputs.server }}/${{ env.APP_NAME }}:${{ github.sha }}" \
+              acrName="${{ steps.acr.outputs.name }}" \
+              createDemoSecret="$CREATE_DEMO_SECRET"
+
+      - name: Skriv ut app-URL
+        run: |
+          url=$(az deployment group show \
+            --resource-group "$RESOURCE_GROUP" \
+            --name containerapp \
+            --query properties.outputs.appUrl.value \
+            -o tsv)
+          echo "App-en er tilgjengelig på: $url"
+          echo "::notice title=App-URL::$url"
