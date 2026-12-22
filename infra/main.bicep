@@ -27,11 +27,13 @@ var envName = '${appName}-env'
 var containerAppName = '${appName}-app'
 var logAnalyticsName = '${appName}-logs'
 
-// Innbygde rolledefinisjoner:
-// - Key Vault Secrets User: lese secrets
-// - AcrPull: hente bilder fra registry
-var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458e-9462-4d3b-a7e4-8d0b7f0e0e0c')
-var acrPullRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-139fe43f749b')
+// Rolledefinisjoner slås opp ved navn av workflowet (az role definition list)
+// og sendes inn som parametere - robust på tvers av abonnementer.
+@description('Full ressurs-ID for rolledefinisjonen "Key Vault Secrets User" (lese secrets)')
+param keyVaultSecretsUserRoleId string
+
+@description('Full ressurs-ID for rolledefinisjonen "AcrPull" (hente bilder fra registry)')
+param acrPullRoleId string
 
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: acrName

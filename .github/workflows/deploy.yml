@@ -86,6 +86,9 @@ jobs:
 
       - name: Deploy infrastruktur og app (Bicep)
         run: |
+          # Slå opp rolledefinisjoner ved navn - robust på tvers av abonnementer
+          KV_USER_ROLE_ID=$(az role definition list --name "Key Vault Secrets User" --query "[0].id" -o tsv)
+          ACR_PULL_ROLE_ID=$(az role definition list --name "AcrPull" --query "[0].id" -o tsv)
           az deployment group create \
             --name containerapp \
             --resource-group "$RESOURCE_GROUP" \
@@ -94,7 +97,9 @@ jobs:
               appName="$APP_NAME" \
               image="${{ steps.acr.outputs.server }}/${{ env.APP_NAME }}:${{ github.sha }}" \
               acrName="${{ steps.acr.outputs.name }}" \
-              createDemoSecret="$CREATE_DEMO_SECRET"
+              createDemoSecret="$CREATE_DEMO_SECRET" \
+              keyVaultSecretsUserRoleId="$KV_USER_ROLE_ID" \
+              acrPullRoleId="$ACR_PULL_ROLE_ID"
 
       - name: Skriv ut app-URL
         run: |
