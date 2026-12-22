@@ -89,7 +89,11 @@ jobs:
           # Slå opp rolledefinisjoner ved navn - robust på tvers av abonnementer
           KV_USER_ROLE_ID=$(az role definition list --name "Key Vault Secrets User" --query "[0].id" -o tsv)
           ACR_PULL_ROLE_ID=$(az role definition list --name "AcrPull" --query "[0].id" -o tsv)
-          az deployment group create \
+
+          # Rolletilordninger til managed identity kan ta minutter å propagere,
+          # så første image-pull kan feile med UNAUTHORIZED - prøv automatisk igjen.
+          tries=0
+          until az deployment group create \
             --name containerapp \
             --resource-group "$RESOURCE_GROUP" \
             --template-file infra/main.bicep \
@@ -99,7 +103,15 @@ jobs:
               acrName="${{ steps.acr.outputs.name }}" \
               createDemoSecret="$CREATE_DEMO_SECRET" \
               keyVaultSecretsUserRoleId="$KV_USER_ROLE_ID" \
-              acrPullRoleId="$ACR_PULL_ROLE_ID"
+              acrPullRoleId="$ACR_PULL_ROLE_ID"; do
+            tries=$((tries+1))
+            if [ "$tries" -ge 3 ]; then
+              echo "::error::Bicep-deploy feilet etter 3 forsøk"
+              exit 1
+            fi
+            echo "::notice::Forsøk $tries feilet (rollepropagering tar noen minutter) - prøver igjen om 3 min"
+            sleep 180
+          done
 
       - name: Skriv ut app-URL
         run: |
