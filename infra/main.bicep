@@ -30,7 +30,7 @@ var logAnalyticsName = '${appName}-logs'
 // Innbygde rolledefinisjoner:
 // - Key Vault Secrets User: lese secrets
 // - AcrPull: hente bilder fra registry
-var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633459e-9462-4d3b-a7e4-8d0b7f0e0e0c')
+var keyVaultSecretsUserRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458e-9462-4d3b-a7e4-8d0b7f0e0e0c')
 var acrPullRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-139fe43f749b')
 
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
